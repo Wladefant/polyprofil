@@ -1,0 +1,3 @@
+from app.services.polymarket_client import PolymarketClient, get_polymarket_client
+from app.services.categorization import CategorizationService, get_categorization_service
+from app.services.analytics import AnalyticsEngine, get_analytics_engine
