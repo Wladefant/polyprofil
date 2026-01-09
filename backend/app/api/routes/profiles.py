@@ -199,7 +199,6 @@ async def get_analytics(
     end_date: Optional[datetime] = None,
     category: Optional[str] = None,
     subcategory: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
 ):
     """
     Get computed analytics for a wallet.
@@ -218,14 +217,17 @@ async def get_analytics(
     # Get date range
     analysis_start, analysis_end = get_date_range(preset, start_date, end_date)
 
-    # Check cache first
+    # Check cache first (if Redis available)
     redis = await get_redis()
-    cache = CacheService(redis)
-    cache_key = cache.analytics_key(wallet_address, f"{preset}_{category}_{subcategory}")
-
-    cached = await cache.get(cache_key)
-    if cached:
-        return FullAnalyticsResponse(**cached)
+    cached = None
+    cache = None
+    cache_key = None
+    if redis:
+        cache = CacheService(redis)
+        cache_key = cache.analytics_key(wallet_address, f"{preset}_{category}_{subcategory}")
+        cached = await cache.get(cache_key)
+        if cached:
+            return FullAnalyticsResponse(**cached)
 
     # Fetch fresh data
     client = await get_polymarket_client()
@@ -268,13 +270,14 @@ async def get_analytics(
         "recommendations": recommendations
     }
 
-    # Cache result
-    await cache.set(cache_key, result, ttl=1800)  # 30 minutes
+    # Cache result (if Redis available)
+    if cache and cache_key:
+        await cache.set(cache_key, result, ttl=1800)  # 30 minutes
 
     return FullAnalyticsResponse(**result)
 
 
-@router.get("/{wallet_address}/activities", response_model=ActivityListResponse)
+@router.get("/{wallet_address}/activities")
 async def get_activities(
     wallet_address: str,
     preset: str = Query("1y"),
@@ -284,7 +287,6 @@ async def get_activities(
     category: Optional[str] = None,
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
-    db: AsyncSession = Depends(get_db)
 ):
     """
     Get activities for a wallet with filtering.
@@ -314,12 +316,12 @@ async def get_activities(
     total = len(activities)
     activities = activities[offset:offset + limit]
 
-    return ActivityListResponse(
-        data=activities,
-        total=total,
-        offset=offset,
-        limit=limit
-    )
+    return {
+        "data": activities,
+        "total": total,
+        "offset": offset,
+        "limit": limit
+    }
 
 
 @router.get("/{wallet_address}/positions", response_model=PositionListResponse)
@@ -330,7 +332,6 @@ async def get_positions(
     end_date: Optional[datetime] = None,
     is_open: Optional[bool] = None,
     outcome_status: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
 ):
     """
     Get position lifecycle data for a wallet.

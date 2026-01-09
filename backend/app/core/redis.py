@@ -8,15 +8,20 @@ settings = get_settings()
 redis_client: Optional[redis.Redis] = None
 
 
-async def get_redis() -> redis.Redis:
-    """Get Redis connection."""
+async def get_redis() -> Optional[redis.Redis]:
+    """Get Redis connection. Returns None if connection fails."""
     global redis_client
     if redis_client is None:
-        redis_client = redis.from_url(
-            settings.redis_url,
-            encoding="utf-8",
-            decode_responses=True,
-        )
+        try:
+            redis_client = redis.from_url(
+                settings.redis_url,
+                encoding="utf-8",
+                decode_responses=True,
+            )
+            # Test connection
+            await redis_client.ping()
+        except Exception:
+            redis_client = None
     return redis_client
 
 

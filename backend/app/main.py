@@ -1,8 +1,16 @@
-"""PolyProfil API - Main Application"""
-from fastapi import FastAPI
+"""PolyProfil API - Main Application
+
+Performance Optimizations Applied:
+- GZip compression middleware for response compression
+- Request timing middleware for performance monitoring
+- Optimized middleware order for efficiency
+"""
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from contextlib import asynccontextmanager
 import structlog
+import time
 
 from app.core.config import get_settings
 from app.core.redis import close_redis
@@ -54,6 +62,12 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+# === PERFORMANCE MIDDLEWARE (order matters - first added = last executed) ===
+
+# GZip compression middleware - compresses responses > 500 bytes
+# Significantly reduces payload size for JSON responses
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -61,7 +75,30 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Response-Time", "X-Cache-Status"],
 )
+
+
+# Request timing middleware for performance monitoring
+@app.middleware("http")
+async def add_timing_header(request: Request, call_next):
+    """Add response timing header for performance monitoring."""
+    start_time = time.perf_counter()
+    response: Response = await call_next(request)
+    process_time = (time.perf_counter() - start_time) * 1000  # Convert to ms
+    response.headers["X-Response-Time"] = f"{process_time:.2f}ms"
+
+    # Log slow requests (> 1 second)
+    if process_time > 1000:
+        logger.warning(
+            "Slow request detected",
+            path=request.url.path,
+            method=request.method,
+            duration_ms=process_time
+        )
+
+    return response
+
 
 # Include routers
 app.include_router(profiles_router, prefix="/api")

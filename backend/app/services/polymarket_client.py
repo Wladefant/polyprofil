@@ -70,7 +70,11 @@ class PolymarketClient:
         try:
             response = await self.client.get("/activity", params=params)
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            # API returns array directly, wrap in dict for consistency
+            if isinstance(data, list):
+                return {"data": data}
+            return data
         except httpx.HTTPStatusError as e:
             logger.error("Polymarket API error", status_code=e.response.status_code, error=str(e))
             raise
@@ -102,7 +106,7 @@ class PolymarketClient:
         all_activities = []
         offset = 0
         start_timestamp = int(start_date.timestamp())
-        end_timestamp = int(end_date.timestamp())
+        end_timestamp = int(end_date.timestamp()) + 3600  # Add 1 hour buffer for clock skew
 
         logger.info(
             "Fetching activities",
@@ -181,7 +185,7 @@ class PolymarketClient:
         """
         offset = 0
         start_timestamp = int(start_date.timestamp())
-        end_timestamp = int(end_date.timestamp())
+        end_timestamp = int(end_date.timestamp()) + 3600  # Add 1 hour buffer for clock skew
 
         while offset < self.MAX_OFFSET:
             response = await self.get_user_activity(
