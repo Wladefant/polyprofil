@@ -43,7 +43,7 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/polyprofil
       - REDIS_URL=redis://redis:6379/0
-      - CORS_ORIGINS=["http://localhost:3000","http://frontend:3000"]
+      - CORS_ORIGINS=["http://localhost:3001","http://frontend:3000"]
       - DEBUG=false
     ports:
       - "8000:8000"
@@ -67,7 +67,7 @@ services:
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8000/api
     ports:
-      - "3000:3000"
+      - "3001:3000"
     depends_on:
       - backend
 
